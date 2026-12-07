@@ -109,7 +109,7 @@ if (botonCerrarSesion) {
   botonCerrarSesion.addEventListener("click", async () => {
     try {
       await apiAuth("/api/auth/logout", { method: "POST", body: "{}" });
-      aplicarAutenticacion(null);
+      window.location.reload();
     } catch (error) {
       console.error(error);
     }

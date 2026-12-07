@@ -1,5 +1,6 @@
 require("dotenv").config();
 
+const dns = require("dns");
 const express = require("express");
 const mongoose = require("mongoose");
 const path = require("path");
@@ -8,6 +9,7 @@ const session = require("express-session");
 const Usuario = require("./server/models/Usuario");
 const Proyecto = require("./server/models/Proyecto");
 const Tarjeta = require("./server/models/Tarjeta");
+const { crearDatosDemo } = require("./server/datos-demo");
 
 const app = express();
 const port = process.env.PORT || 3000;
@@ -24,10 +26,16 @@ app.use(session({
     maxAge: 1000 * 60 * 60 * 8,
   },
 }));
+app.use("/vendor/sortablejs", express.static(path.join(__dirname, "node_modules", "sortablejs")));
 app.use(express.static(path.join(__dirname)));
 
 app.get("/api/estado", (req, res) => {
   res.json({ conectado: mongoose.connection.readyState === 1 });
+});
+
+app.use("/api", (req, res, siguiente) => {
+  if (req.path === "/estado" || req.path.startsWith("/auth/")) return siguiente();
+  requiereAutenticacion(req, res, siguiente);
 });
 
 app.get("/api/usuarios", async (req, res, next) => {
@@ -41,31 +49,87 @@ app.get("/api/usuarios", async (req, res, next) => {
 
 app.get("/api/proyectos", async (req, res, next) => {
   try {
-    const proyectos = await Proyecto.find().sort({ createdAt: 1 });
-    res.json(proyectos);
+    const usuarioId = req.session.usuarioId;
+    const proyectos = await Proyecto.find(filtroProyectosDe(usuarioId)).sort({ createdAt: 1 });
+    res.json(proyectos.map((proyecto) => conRol(proyecto, usuarioId)));
   } catch (error) {
     next(error);
   }
 });
 
-app.post("/api/proyectos", requiereAutenticacion, async (req, res, next) => {
+app.post("/api/proyectos", async (req, res, next) => {
   try {
-    const proyecto = await Proyecto.create(req.body);
-    res.status(201).json(proyecto);
+    const usuarioId = req.session.usuarioId;
+    const proyecto = await Proyecto.create({
+      nombre: req.body?.nombre,
+      propietario: usuarioId,
+    });
+    res.status(201).json(conRol(proyecto, usuarioId));
   } catch (error) {
     next(error);
   }
 });
 
-app.delete("/api/proyectos/:id", requiereAutenticacion, async (req, res, next) => {
+app.patch("/api/proyectos/:id", async (req, res, next) => {
   try {
-    const proyecto = await Proyecto.findByIdAndDelete(req.params.id);
+    const usuarioId = req.session.usuarioId;
+    const proyecto = await Proyecto.findById(req.params.id);
 
-    if (!proyecto) {
+    if (!proyecto || !rolEnProyecto(proyecto, usuarioId)) {
       return res.status(404).json({ error: "Proyecto no encontrado" });
     }
 
-    await Tarjeta.deleteMany({ proyecto: req.params.id });
+    if (rolEnProyecto(proyecto, usuarioId) !== "propietario") {
+      return res.status(403).json({ error: "Solo el propietario puede modificar el proyecto" });
+    }
+
+    const { nombre, miembros, lectores } = req.body || {};
+    if (nombre !== undefined) proyecto.nombre = nombre;
+
+    if (miembros !== undefined || lectores !== undefined) {
+      const propietarioId = proyecto.propietario.toString();
+      const actuales = (lista) => lista.map(String).filter((id) => id !== propietarioId);
+      const editores = idsUnicos(miembros ?? actuales(proyecto.miembros));
+      const soloLectura = idsUnicos(lectores ?? actuales(proyecto.lectores));
+
+      if (!editores || !soloLectura) {
+        return res.status(400).json({ error: "Miembros y lectores deben ser listas de usuarios" });
+      }
+      if ([...editores, ...soloLectura].includes(propietarioId)) {
+        return res.status(400).json({ error: "El propietario no puede ser miembro ni lector" });
+      }
+      if (editores.some((id) => soloLectura.includes(id))) {
+        return res.status(400).json({ error: "Un usuario no puede ser editor y lector a la vez" });
+      }
+      if (!(await existenUsuarios([...editores, ...soloLectura]))) {
+        return res.status(400).json({ error: "Alguno de los usuarios no existe" });
+      }
+
+      proyecto.miembros = editores;
+      proyecto.lectores = soloLectura;
+    }
+
+    await proyecto.save();
+    res.json(conRol(proyecto, usuarioId));
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.delete("/api/proyectos/:id", async (req, res, next) => {
+  try {
+    const proyecto = await Proyecto.findById(req.params.id);
+
+    if (!proyecto || !rolEnProyecto(proyecto, req.session.usuarioId)) {
+      return res.status(404).json({ error: "Proyecto no encontrado" });
+    }
+
+    if (rolEnProyecto(proyecto, req.session.usuarioId) !== "propietario") {
+      return res.status(403).json({ error: "Solo el propietario puede eliminar el proyecto" });
+    }
+
+    await proyecto.deleteOne();
+    await Tarjeta.deleteMany({ proyecto: proyecto._id });
     res.status(204).send();
   } catch (error) {
     next(error);
@@ -74,7 +138,16 @@ app.delete("/api/proyectos/:id", requiereAutenticacion, async (req, res, next) =
 
 app.get("/api/tarjetas", async (req, res, next) => {
   try {
-    const filtro = req.query.proyecto ? { proyecto: req.query.proyecto } : {};
+    const usuarioId = req.session.usuarioId;
+    const proyectos = await Proyecto.find(filtroProyectosDe(usuarioId)).select("_id");
+    const filtro = {
+      $or: [
+        { proyecto: { $in: proyectos.map((proyecto) => proyecto._id) } },
+        { compartidaCon: usuarioId },
+      ],
+    };
+    if (req.query.proyecto) filtro.proyecto = req.query.proyecto;
+
     const tarjetas = await Tarjeta.find(filtro).sort({ createdAt: 1 });
     res.json(tarjetas);
   } catch (error) {
@@ -82,40 +155,58 @@ app.get("/api/tarjetas", async (req, res, next) => {
   }
 });
 
-app.post("/api/tarjetas", requiereAutenticacion, async (req, res, next) => {
+app.post("/api/tarjetas", async (req, res, next) => {
   try {
-    const tarjeta = await Tarjeta.create(req.body);
+    const usuarioId = req.session.usuarioId;
+    const proyecto = req.body?.proyecto ? await Proyecto.findById(req.body.proyecto) : null;
+    const rol = proyecto && rolEnProyecto(proyecto, usuarioId);
+
+    if (!rol) {
+      return res.status(404).json({ error: "Proyecto no encontrado" });
+    }
+
+    if (!puedeEditar(rol)) {
+      return res.status(403).json({ error: "Tienes acceso de solo lectura a este proyecto" });
+    }
+
+    const campos = camposEditablesTarjeta(req.body);
+    const errorUsuarios = await validarUsuariosTarjeta(campos, proyecto);
+    if (errorUsuarios) return res.status(400).json({ error: errorUsuarios });
+
+    const tarjeta = await Tarjeta.create({
+      ...campos,
+      proyecto: proyecto._id,
+      creadaPor: usuarioId,
+    });
     res.status(201).json(tarjeta);
   } catch (error) {
     next(error);
   }
 });
 
-app.patch("/api/tarjetas/:id", requiereAutenticacion, async (req, res, next) => {
+app.patch("/api/tarjetas/:id", async (req, res, next) => {
   try {
-    const tarjeta = await Tarjeta.findByIdAndUpdate(req.params.id, req.body, {
-      new: true,
-      runValidators: true,
-    });
+    const acceso = await accesoTarjeta(req.params.id, req.session.usuarioId);
+    if (acceso.error) return res.status(acceso.estado).json({ error: acceso.error });
 
-    if (!tarjeta) {
-      return res.status(404).json({ error: "Tarjeta no encontrada" });
-    }
+    const campos = camposEditablesTarjeta(req.body);
+    const errorUsuarios = await validarUsuariosTarjeta(campos, acceso.proyecto);
+    if (errorUsuarios) return res.status(400).json({ error: errorUsuarios });
 
-    res.json(tarjeta);
+    acceso.tarjeta.set(campos);
+    await acceso.tarjeta.save();
+    res.json(acceso.tarjeta);
   } catch (error) {
     next(error);
   }
 });
 
-app.delete("/api/tarjetas/:id", requiereAutenticacion, async (req, res, next) => {
+app.delete("/api/tarjetas/:id", async (req, res, next) => {
   try {
-    const tarjeta = await Tarjeta.findByIdAndDelete(req.params.id);
+    const acceso = await accesoTarjeta(req.params.id, req.session.usuarioId);
+    if (acceso.error) return res.status(acceso.estado).json({ error: acceso.error });
 
-    if (!tarjeta) {
-      return res.status(404).json({ error: "Tarjeta no encontrada" });
-    }
-
+    await acceso.tarjeta.deleteOne();
     res.status(204).send();
   } catch (error) {
     next(error);
@@ -124,10 +215,14 @@ app.delete("/api/tarjetas/:id", requiereAutenticacion, async (req, res, next) =>
 
 app.post("/api/auth/registro", async (req, res, next) => {
   try {
-    const { nombre, email, password } = req.body;
+    const { nombre, email, password } = req.body || {};
 
     if (!nombre || !email || !password) {
       return res.status(400).json({ error: "Nombre, email y contraseña son obligatorios" });
+    }
+
+    if (password.length < 6) {
+      return res.status(400).json({ error: "La contraseña debe tener al menos 6 caracteres" });
     }
 
     const usuarioExistente = await Usuario.findOne({ email: email.toLowerCase().trim() });
@@ -150,7 +245,7 @@ app.post("/api/auth/registro", async (req, res, next) => {
 
 app.post("/api/auth/login", async (req, res, next) => {
   try {
-    const { email, password } = req.body;
+    const { email, password } = req.body || {};
 
     if (!email || !password) {
       return res.status(400).json({ error: "Email y contraseña son obligatorios" });
@@ -198,6 +293,12 @@ app.post("/api/auth/logout", (req, res) => {
 });
 
 app.use((error, req, res, next) => {
+  if (error.name === "CastError") {
+    return res.status(400).json({ error: "Identificador no válido" });
+  }
+  if (error.name === "ValidationError") {
+    return res.status(400).json({ error: error.message });
+  }
   console.error(error);
   res.status(error.status || 500).json({ error: error.message });
 });
@@ -209,34 +310,88 @@ function requiereAutenticacion(req, res, siguiente) {
   siguiente();
 }
 
-app.use("/api/proyectos", requiereAutenticacion);
-app.use("/api/tarjetas", requiereAutenticacion);
+function filtroProyectosDe(usuarioId) {
+  return { $or: [{ propietario: usuarioId }, { miembros: usuarioId }, { lectores: usuarioId }] };
+}
+
+function rolEnProyecto(proyecto, usuarioId) {
+  if (proyecto.propietario.equals(usuarioId)) return "propietario";
+  if (proyecto.miembros.some((id) => id.equals(usuarioId))) return "editor";
+  if (proyecto.lectores.some((id) => id.equals(usuarioId))) return "lector";
+  return null;
+}
+
+function puedeEditar(rol) {
+  return rol === "propietario" || rol === "editor";
+}
+
+function conRol(proyecto, usuarioId) {
+  return { ...proyecto.toObject(), rol: rolEnProyecto(proyecto, usuarioId) };
+}
+
+function idsUnicos(lista) {
+  if (!Array.isArray(lista)) return null;
+  return [...new Set(lista.map(String))];
+}
+
+async function existenUsuarios(ids) {
+  if (!ids.every((id) => mongoose.isValidObjectId(id))) return false;
+  const cantidad = await Usuario.countDocuments({ _id: { $in: ids } });
+  return cantidad === ids.length;
+}
+
+function camposEditablesTarjeta(datos = {}) {
+  const campos = {};
+  ["titulo", "descripcion", "estado", "asignadaA", "compartidaCon"].forEach((campo) => {
+    if (datos[campo] !== undefined) campos[campo] = datos[campo];
+  });
+  if (campos.asignadaA === "") campos.asignadaA = null;
+  return campos;
+}
+
+async function validarUsuariosTarjeta(campos, proyecto) {
+  if (campos.asignadaA
+    && (!mongoose.isValidObjectId(campos.asignadaA) || !rolEnProyecto(proyecto, campos.asignadaA))) {
+    return "Solo puedes asignar la tarjeta a participantes del proyecto";
+  }
+
+  if (campos.compartidaCon !== undefined) {
+    const compartidaCon = idsUnicos(campos.compartidaCon);
+    if (!compartidaCon || !(await existenUsuarios(compartidaCon))) {
+      return "Alguno de los usuarios con los que compartes no existe";
+    }
+    campos.compartidaCon = compartidaCon;
+  }
+
+  return null;
+}
+
+async function accesoTarjeta(tarjetaId, usuarioId) {
+  const tarjeta = await Tarjeta.findById(tarjetaId);
+  const proyecto = tarjeta && await Proyecto.findById(tarjeta.proyecto);
+  const rol = proyecto && rolEnProyecto(proyecto, usuarioId);
+  const compartida = tarjeta?.compartidaCon.some((id) => id.equals(usuarioId));
+
+  if (!tarjeta || (!rol && !compartida)) {
+    return { estado: 404, error: "Tarjeta no encontrada" };
+  }
+  if (!puedeEditar(rol)) {
+    return { estado: 403, error: "Tienes acceso de solo lectura a esta tarjeta" };
+  }
+  return { tarjeta, proyecto };
+}
 
 async function crearDatosIniciales() {
-  const cantidadUsuarios = await Usuario.countDocuments();
-  if (cantidadUsuarios > 0) return;
-
-  const ana = await Usuario.create({
-    nombre: "Ana García",
-    email: "ana@example.com",
-    password: "cambio-en-fase-4",
-  });
-
-  const luis = await Usuario.create({
-    nombre: "Luis Pérez",
-    email: "luis@example.com",
-    password: "cambio-en-fase-4",
-  });
-
-  await Proyecto.create([
-    { nombre: "Lanzamiento web", propietario: ana._id, miembros: [ana._id, luis._id] },
-    { nombre: "Trabajo de clase", propietario: ana._id, miembros: [ana._id, luis._id] },
-  ]);
+  if (await Usuario.countDocuments() === 0) await crearDatosDemo();
 }
 
 async function iniciarServidor() {
   if (!process.env.MONGODB_URI) {
     throw new Error("Falta MONGODB_URI en el archivo .env");
+  }
+
+  if (process.env.DNS_SERVERS) {
+    dns.setServers(process.env.DNS_SERVERS.split(",").map((servidor) => servidor.trim()));
   }
 
   await mongoose.connect(process.env.MONGODB_URI);

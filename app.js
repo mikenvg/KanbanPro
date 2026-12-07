@@ -1,9 +1,16 @@
 const formularioTarjeta = document.querySelector("#formulario-tarjeta");
 const formularioProyecto = document.querySelector("#formulario-proyecto");
 const listaProyectos = document.querySelector("#lista-proyectos");
+const listaProyectosCompartidos = document.querySelector("#lista-proyectos-compartidos");
+const rolProyecto = document.querySelector("#rol-proyecto");
+const abrirModalCompartir = document.querySelector("#abrir-modal-compartir");
+const modalCompartir = document.querySelector("#modal-compartir");
+const formularioCompartir = document.querySelector("#formulario-compartir");
+const listaPermisos = document.querySelector("#lista-permisos");
+const compartirError = document.querySelector("#compartir-error");
 const tituloTablero = document.querySelector("#titulo-tablero");
 const usuarioAsignado = document.querySelector("#usuario-asignado");
-const usuarioCompartido = document.querySelector("#usuario-compartido");
+let compartirTarjeta = document.querySelector("#compartir-tarjeta");
 const listaCompartidas = document.querySelector("#lista-compartidas");
 const modalTarjeta = document.querySelector("#modal-tarjeta");
 const abrirModalTarjeta = document.querySelector("#abrir-modal-tarjeta");
@@ -14,6 +21,14 @@ const columnas = {
   progreso: document.querySelector("#titulo-progreso").parentElement,
   hecho: document.querySelector("#titulo-hecho").parentElement,
 };
+
+const ordenEstados = ["pendiente", "progreso", "hecho"];
+const nombresEstado = { pendiente: "Pendiente", progreso: "En progreso", hecho: "Hecho" };
+const iconoArrastrar = `<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
+  <circle cx="9" cy="5" r="1.6"/><circle cx="15" cy="5" r="1.6"/>
+  <circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/>
+  <circle cx="9" cy="19" r="1.6"/><circle cx="15" cy="19" r="1.6"/>
+</svg>`;
 
 let usuarios = [];
 let proyectos = [];
@@ -43,6 +58,31 @@ function usuarioPorId(id) {
   return usuarios.find((usuario) => usuario._id === id);
 }
 
+const nombresRol = { propietario: "Propietario", editor: "Editor", lector: "Lector" };
+
+function puedeEditar(rol) {
+  return rol === "propietario" || rol === "editor";
+}
+
+function puedeModificarTarjeta(tarjeta) {
+  const proyecto = proyectos.find((item) => item._id === tarjeta.proyecto);
+  return puedeEditar(proyecto?.rol);
+}
+
+function participantes(proyecto) {
+  if (!proyecto) return [];
+  const ids = new Set([proyecto.propietario, ...proyecto.miembros, ...(proyecto.lectores || [])]);
+  return usuarios.filter((usuario) => ids.has(usuario._id));
+}
+
+function abrirDialogo(dialogo) {
+  if (typeof dialogo.showModal === "function") {
+    dialogo.showModal();
+  } else {
+    dialogo.setAttribute("open", "");
+  }
+}
+
 function proyectoActivo() {
   return proyectos.find((proyecto) => proyecto._id === proyectoActivoId);
 }
@@ -61,80 +101,206 @@ function limpiarTarjetasDinamicas() {
   });
 }
 
+function crearSelectorCompartir(seleccionados = []) {
+  const grupo = crearElemento("fieldset", null, "share-picker");
+  grupo.append(crearElemento("legend", "Compartir con (opcional)"));
+
+  const otros = usuarios.filter((usuario) => usuario._id !== usuarioActivoId);
+  if (otros.length === 0) {
+    grupo.append(crearElemento("p", "No hay otros usuarios registrados."));
+  }
+
+  otros.forEach((usuario) => {
+    const opcion = crearElemento("label", null, "share-option");
+    const casilla = document.createElement("input");
+    casilla.type = "checkbox";
+    casilla.name = "compartido";
+    casilla.value = usuario._id;
+    casilla.checked = seleccionados.includes(usuario._id);
+    opcion.append(casilla, document.createTextNode(usuario.nombre));
+    grupo.append(opcion);
+  });
+
+  return grupo;
+}
+
+function usuariosMarcados(contenedor) {
+  return [...contenedor.querySelectorAll("input[name='compartido']:checked")].map((casilla) => casilla.value);
+}
+
+function nombresUsuarios(ids) {
+  return ids.map((id) => usuarioPorId(id)?.nombre || "Usuario desconocido").join(", ");
+}
+
 function cargarUsuarios() {
   usuarioAsignado.replaceChildren();
-  usuarioCompartido.replaceChildren();
 
-  const opcionSinCompartir = crearElemento("option", "No compartir");
-  opcionSinCompartir.value = "";
-  usuarioCompartido.append(opcionSinCompartir);
+  const opcionSinAsignar = crearElemento("option", "Sin asignar");
+  opcionSinAsignar.value = "";
+  usuarioAsignado.append(opcionSinAsignar);
 
-  usuarios.forEach((usuario) => {
+  participantes(proyectoActivo()).forEach((usuario) => {
     const opcionAsignado = crearElemento("option", usuario.nombre);
     opcionAsignado.value = usuario._id;
     usuarioAsignado.append(opcionAsignado);
-
-    if (usuario._id !== usuarioActivoId) {
-      const opcionCompartido = crearElemento("option", usuario.nombre);
-      opcionCompartido.value = usuario._id;
-      usuarioCompartido.append(opcionCompartido);
-    }
   });
 
   usuarioAsignado.value = usuarioActivoId;
+  compartirTarjeta.replaceWith(compartirTarjeta = Object.assign(crearSelectorCompartir(), { id: "compartir-tarjeta" }));
+}
+
+function crearItemProyecto(proyecto) {
+  const item = crearElemento("li", null, "project-list-item");
+  const enlace = document.createElement("a");
+  enlace.href = `#${proyecto._id}`;
+  enlace.textContent = proyecto.nombre;
+
+  if (proyecto._id === proyectoActivoId) {
+    enlace.setAttribute("aria-current", "page");
+  }
+
+  enlace.addEventListener("click", (evento) => {
+    evento.preventDefault();
+    proyectoActivoId = proyecto._id;
+    cargarVista();
+  });
+
+  item.append(enlace);
+
+  if (proyecto.rol !== "propietario") {
+    item.append(crearElemento("span", nombresRol[proyecto.rol], "project-role"));
+    return item;
+  }
+
+  const botonEliminar = crearElemento("button", "×", "delete-project-action");
+  botonEliminar.type = "button";
+  botonEliminar.setAttribute("aria-label", `Eliminar proyecto ${proyecto.nombre}`);
+  botonEliminar.addEventListener("click", async () => {
+    if (!window.confirm(`¿Eliminar el proyecto «${proyecto.nombre}» y todas sus tarjetas?`)) return;
+
+    await api(`/api/proyectos/${proyecto._id}`, { method: "DELETE" });
+    await cargarDatos();
+  });
+
+  item.append(botonEliminar);
+  return item;
+}
+
+function rellenarListaProyectos(lista, proyectosLista, textoVacio) {
+  lista.replaceChildren();
+  if (proyectosLista.length === 0) {
+    lista.append(crearElemento("li", textoVacio, "project-list-empty"));
+    return;
+  }
+  proyectosLista.forEach((proyecto) => lista.append(crearItemProyecto(proyecto)));
 }
 
 function cargarProyectos() {
-  listaProyectos.replaceChildren();
-
-  proyectos.forEach((proyecto) => {
-    const item = document.createElement("li");
-    const enlace = document.createElement("a");
-    enlace.href = `#${proyecto._id}`;
-    enlace.textContent = proyecto.nombre;
-
-    if (proyecto._id === proyectoActivoId) {
-      enlace.setAttribute("aria-current", "page");
-    }
-
-    enlace.addEventListener("click", (evento) => {
-      evento.preventDefault();
-      proyectoActivoId = proyecto._id;
-      cargarVista();
-    });
-
-    const botonEliminar = document.createElement("button");
-    botonEliminar.type = "button";
-    botonEliminar.classList.add("delete-project-action");
-    botonEliminar.textContent = "×";
-    botonEliminar.setAttribute("aria-label", `Eliminar proyecto ${proyecto.nombre}`);
-    botonEliminar.addEventListener("click", async () => {
-      if (!window.confirm(`¿Eliminar el proyecto «${proyecto.nombre}» y todas sus tarjetas?`)) return;
-
-      await api(`/api/proyectos/${proyecto._id}`, { method: "DELETE" });
-      await cargarDatos();
-
-      if (!proyectos.some((item) => item._id === proyectoActivoId)) {
-        proyectoActivoId = proyectos[0]?._id || null;
-        cargarVista();
-      }
-    });
-
-    item.classList.add("project-list-item");
-    item.append(enlace, botonEliminar);
-    listaProyectos.append(item);
-  });
+  rellenarListaProyectos(
+    listaProyectos,
+    proyectos.filter((proyecto) => proyecto.rol === "propietario"),
+    "Aún no has creado proyectos."
+  );
+  rellenarListaProyectos(
+    listaProyectosCompartidos,
+    proyectos.filter((proyecto) => proyecto.rol !== "propietario"),
+    "Nadie ha compartido proyectos contigo."
+  );
 
   const proyecto = proyectoActivo();
-  if (proyecto) tituloTablero.textContent = proyecto.nombre;
+  tituloTablero.textContent = proyecto ? proyecto.nombre : "Crea un proyecto para empezar";
+  rolProyecto.textContent = proyecto ? `Proyecto · ${nombresRol[proyecto.rol]}` : "Proyecto";
+  abrirModalTarjeta.hidden = !puedeEditar(proyecto?.rol);
+  abrirModalCompartir.hidden = proyecto?.rol !== "propietario";
+}
+
+function cargarPermisos() {
+  const proyecto = proyectoActivo();
+  listaPermisos.replaceChildren();
+  compartirError.textContent = "";
+
+  usuarios
+    .filter((usuario) => usuario._id !== proyecto.propietario)
+    .forEach((usuario) => {
+      const fila = crearElemento("div", null, "permission-row");
+      const idSelector = `permiso-${usuario._id}`;
+      const etiqueta = crearElemento("label", null, "permission-user");
+      etiqueta.htmlFor = idSelector;
+      etiqueta.append(crearElemento("strong", usuario.nombre), crearElemento("span", usuario.email));
+
+      const selector = document.createElement("select");
+      selector.id = idSelector;
+      selector.dataset.usuario = usuario._id;
+      [["", "Sin acceso"], ["lector", "Lector"], ["editor", "Editor"]].forEach(([valor, texto]) => {
+        const opcion = crearElemento("option", texto);
+        opcion.value = valor;
+        selector.append(opcion);
+      });
+
+      if (proyecto.miembros.includes(usuario._id)) selector.value = "editor";
+      else if ((proyecto.lectores || []).includes(usuario._id)) selector.value = "lector";
+
+      fila.append(etiqueta, selector);
+      listaPermisos.append(fila);
+    });
 }
 
 async function moverTarjeta(id, nuevoEstado) {
-  await api(`/api/tarjetas/${id}`, {
-    method: "PATCH",
-    body: JSON.stringify({ estado: nuevoEstado }),
-  });
+  try {
+    await api(`/api/tarjetas/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ estado: nuevoEstado }),
+    });
+  } catch (error) {
+    alert(error.message);
+  }
   await cargarDatos();
+}
+
+function crearAsaArrastre(tarjeta) {
+  const asa = crearElemento("button", null, "drag-handle");
+  asa.type = "button";
+  asa.innerHTML = iconoArrastrar;
+  asa.title = "Arrastra para mover la tarjeta";
+  asa.setAttribute(
+    "aria-label",
+    `Mover «${tarjeta.titulo}», ahora en ${nombresEstado[tarjeta.estado]}. Usa las flechas izquierda y derecha`
+  );
+
+  asa.addEventListener("keydown", async (evento) => {
+    const desplazamiento = { ArrowLeft: -1, ArrowRight: 1 }[evento.key];
+    const nuevoEstado = ordenEstados[ordenEstados.indexOf(tarjeta.estado) + (desplazamiento || 0)];
+    if (!desplazamiento || !nuevoEstado) return;
+
+    evento.preventDefault();
+    await moverTarjeta(tarjeta._id, nuevoEstado);
+    document.querySelector(`.task-card[data-id="${tarjeta._id}"] .drag-handle`)?.focus();
+  });
+
+  return asa;
+}
+
+function activarArrastre() {
+  const tablero = document.querySelector(".board-columns");
+
+  Object.values(columnas).forEach((columna) => {
+    Sortable.create(columna, {
+      group: "tablero",
+      draggable: ".task-card[data-editable='true']",
+      handle: ".drag-handle",
+      sort: false,
+      animation: 150,
+      ghostClass: "task-card-ghost",
+      chosenClass: "task-card-chosen",
+      onStart: () => tablero.classList.add("is-dragging"),
+      onEnd: (evento) => {
+        tablero.classList.remove("is-dragging");
+        if (evento.from !== evento.to) {
+          moverTarjeta(evento.item.dataset.id, evento.to.dataset.estado);
+        }
+      },
+    });
+  });
 }
 
 async function editarTarjeta(id, tarjetaActual) {
@@ -150,6 +316,8 @@ async function editarTarjeta(id, tarjetaActual) {
   descripcion.rows = 3;
   descripcion.value = tarjeta.descripcion || "";
 
+  const compartir = crearSelectorCompartir(tarjeta.compartidaCon || []);
+
   const acciones = crearElemento("div", null, "task-actions");
   const guardar = crearElemento("button", "Guardar");
   guardar.type = "submit";
@@ -157,7 +325,7 @@ async function editarTarjeta(id, tarjetaActual) {
   cancelar.type = "button";
   cancelar.addEventListener("click", cargarVista);
   acciones.append(guardar, cancelar);
-  formulario.append(titulo, descripcion, acciones);
+  formulario.append(titulo, descripcion, compartir, acciones);
   tarjetaActual.replaceChildren(formulario);
   titulo.focus();
 
@@ -166,14 +334,19 @@ async function editarTarjeta(id, tarjetaActual) {
     const nuevoTitulo = titulo.value.trim();
     if (!nuevoTitulo) return;
 
-    await api(`/api/tarjetas/${id}`, {
-      method: "PATCH",
-      body: JSON.stringify({
-        titulo: nuevoTitulo,
-        descripcion: descripcion.value.trim(),
-      }),
-    });
-    await cargarDatos();
+    try {
+      await api(`/api/tarjetas/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          titulo: nuevoTitulo,
+          descripcion: descripcion.value.trim(),
+          compartidaCon: usuariosMarcados(compartir),
+        }),
+      });
+      await cargarDatos();
+    } catch (error) {
+      alert(error.message);
+    }
   });
 }
 
@@ -195,9 +368,11 @@ function mostrarTarjeta(tarjeta) {
 
   const asignado = usuarioPorId(tarjeta.asignadaA);
   elemento.append(crearElemento("p", `Asignada a: ${asignado?.nombre || "Sin asignar"}`));
+  if (tarjeta.compartidaCon?.length) {
+    elemento.append(crearElemento("p", `Compartida con: ${nombresUsuarios(tarjeta.compartidaCon)}`));
+  }
 
-  const soloLectura = (tarjeta.compartidaCon || []).includes(usuarioActivoId)
-    && tarjeta.creadaPor !== usuarioActivoId;
+  const soloLectura = !puedeModificarTarjeta(tarjeta);
 
   if (soloLectura) {
     elemento.append(crearElemento("p", "Solo lectura"));
@@ -205,20 +380,8 @@ function mostrarTarjeta(tarjeta) {
     return;
   }
 
-  const etiqueta = crearElemento("label", "Mover a:", "task-state-label");
-  const selector = document.createElement("select");
-  selector.classList.add("task-state-select");
-
-  [["pendiente", "Pendiente"], ["progreso", "En progreso"], ["hecho", "Hecho"]].forEach(([valor, texto]) => {
-    const opcion = document.createElement("option");
-    opcion.value = valor;
-    opcion.textContent = texto;
-    opcion.selected = tarjeta.estado === valor;
-    selector.append(opcion);
-  });
-
-  selector.addEventListener("change", () => moverTarjeta(tarjeta._id, selector.value));
-  etiqueta.append(selector);
+  elemento.dataset.editable = "true";
+  elemento.prepend(crearAsaArrastre(tarjeta));
 
   const acciones = crearElemento("div", null, "task-actions");
   const editar = crearElemento("button", "Editar", "edit-action");
@@ -230,7 +393,7 @@ function mostrarTarjeta(tarjeta) {
   eliminar.addEventListener("click", () => eliminarTarjeta(tarjeta._id));
 
   acciones.append(editar, eliminar);
-  elemento.append(etiqueta, acciones);
+  elemento.append(acciones);
   columnas[tarjeta.estado].append(elemento);
 }
 
@@ -246,7 +409,6 @@ function cargarVista() {
   listaCompartidas.replaceChildren();
   const compartidas = tarjetas.filter((tarjeta) =>
     (tarjeta.compartidaCon || []).includes(usuarioActivoId)
-    && tarjeta.creadaPor !== usuarioActivoId
   );
 
   if (compartidas.length === 0) {
@@ -255,32 +417,88 @@ function cargarVista() {
     compartidas.forEach((tarjeta) => {
       const proyecto = proyectos.find((item) => item._id === tarjeta.proyecto);
       const creador = usuarioPorId(tarjeta.creadaPor);
+      const editable = puedeModificarTarjeta(tarjeta);
       const elemento = crearElemento("article", null, "task-card");
       elemento.classList.add("shared-card");
+      const permiso = crearElemento("span", editable ? "Puedes editar" : "Solo lectura", "share-badge");
+      if (!editable) permiso.classList.add("share-badge-readonly");
+
       elemento.append(
+        permiso,
         crearElemento("h3", tarjeta.titulo),
         crearElemento("p", tarjeta.descripcion),
-        crearElemento("p", `Proyecto: ${proyecto?.nombre || "Sin proyecto"}`),
-        crearElemento("p", `Compartida por: ${creador?.nombre || "Usuario desconocido"}`),
-        crearElemento("p", "Solo lectura")
+        crearElemento("p", `Proyecto: ${proyecto?.nombre || "Proyecto no compartido contigo"}`),
+        crearElemento("p", `Estado: ${nombresEstado[tarjeta.estado]}`),
+        crearElemento("p", `Creada por: ${creador?.nombre || "Usuario desconocido"}`)
       );
+
+      if (proyecto) {
+        const verTablero = crearElemento("button", "Ver en el tablero", "secondary-action");
+        verTablero.type = "button";
+        verTablero.addEventListener("click", () => {
+          proyectoActivoId = proyecto._id;
+          cargarVista();
+          const enTablero = document.querySelector(`.board-columns .task-card[data-id="${tarjeta._id}"]`);
+          enTablero?.scrollIntoView({ behavior: "smooth", block: "center" });
+          enTablero?.classList.add("task-card-highlight");
+          setTimeout(() => enTablero?.classList.remove("task-card-highlight"), 1600);
+        });
+        const acciones = crearElemento("div", null, "task-actions");
+        acciones.append(verTablero);
+        elemento.append(acciones);
+      }
+
       listaCompartidas.append(elemento);
     });
   }
 }
 
 async function cargarDatos() {
-  usuarios = await api("/api/usuarios");
-  proyectos = await api("/api/proyectos");
+  const sesion = await api("/api/auth/sesion").catch(() => null);
+  if (!sesion?.autenticado) return;
 
-  const sesion = await api("/api/auth/sesion");
-  usuarioActivoId = sesion.autenticado ? sesion.usuario._id : null;
+  usuarioActivoId = sesion.usuario._id;
+  [usuarios, proyectos, tarjetas] = await Promise.all([
+    api("/api/usuarios"),
+    api("/api/proyectos"),
+    api("/api/tarjetas"),
+  ]);
 
-  if (!proyectoActivoId) proyectoActivoId = proyectos[0]?._id || null;
+  if (!proyectos.some((proyecto) => proyecto._id === proyectoActivoId)) {
+    proyectoActivoId = proyectos[0]?._id || null;
+  }
 
-  tarjetas = await api("/api/tarjetas");
   cargarVista();
 }
+
+abrirModalCompartir.addEventListener("click", () => {
+  cargarPermisos();
+  abrirDialogo(modalCompartir);
+});
+
+document.querySelector("#cerrar-modal-compartir").addEventListener("click", () => modalCompartir.close());
+
+modalCompartir.addEventListener("click", (evento) => {
+  if (evento.target === modalCompartir) modalCompartir.close();
+});
+
+formularioCompartir.addEventListener("submit", async (evento) => {
+  evento.preventDefault();
+  const selectores = [...listaPermisos.querySelectorAll("select")];
+  const conRol = (rol) => selectores.filter((selector) => selector.value === rol)
+    .map((selector) => selector.dataset.usuario);
+
+  try {
+    await api(`/api/proyectos/${proyectoActivoId}`, {
+      method: "PATCH",
+      body: JSON.stringify({ miembros: conRol("editor"), lectores: conRol("lector") }),
+    });
+    modalCompartir.close();
+    await cargarDatos();
+  } catch (error) {
+    compartirError.textContent = error.message;
+  }
+});
 
 formularioProyecto.addEventListener("submit", async (evento) => {
   evento.preventDefault();
@@ -289,7 +507,7 @@ formularioProyecto.addEventListener("submit", async (evento) => {
 
   const proyecto = await api("/api/proyectos", {
     method: "POST",
-    body: JSON.stringify({ nombre, propietario: usuarioActivoId }),
+    body: JSON.stringify({ nombre }),
   });
 
   formularioProyecto.reset();
@@ -311,9 +529,8 @@ formularioTarjeta.addEventListener("submit", async (evento) => {
       descripcion: datosFormulario.get("descripcion").trim(),
       estado: "pendiente",
       proyecto: proyectoActivoId,
-      creadaPor: usuarioActivoId,
       asignadaA: datosFormulario.get("asignado"),
-      compartidaCon: datosFormulario.get("compartido") ? [datosFormulario.get("compartido")] : [],
+      compartidaCon: datosFormulario.getAll("compartido"),
     }),
   });
 
@@ -323,17 +540,16 @@ formularioTarjeta.addEventListener("submit", async (evento) => {
   abrirModalTarjeta.focus();
 });
 
+activarArrastre();
+
 cargarDatos().catch((error) => {
   console.error(error);
   alert("No se pudo conectar con el servidor. Comprueba MongoDB Atlas y el archivo .env.");
 });
 
 abrirModalTarjeta.addEventListener("click", () => {
-  if (typeof modalTarjeta.showModal === "function") {
-    modalTarjeta.showModal();
-  } else {
-    modalTarjeta.setAttribute("open", "");
-  }
+  cargarUsuarios();
+  abrirDialogo(modalTarjeta);
   document.querySelector("#titulo-tarjeta").focus();
 });
 

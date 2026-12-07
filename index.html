@@ -7,6 +7,7 @@
     <title>Gestor de tareas</title>
     <link rel="stylesheet" href="styles.css">
     <link rel="icon" href="media/favicon.png" sizes="any">
+    <script src="vendor/sortablejs/Sortable.min.js" defer></script>
     <script src="auth.js" defer></script>
     <script src="app.js" defer></script>
   </head>
@@ -52,9 +53,19 @@
           </div>
         </form>
         <div class="active-user-control">
-          <span>Usuario activo</span>
-          <strong id="usuario-activo-nombre"></strong>
-          <button class="logout-button" id="cerrar-sesion" type="button">Cerrar sesión</button>
+          <div class="active-user-info">
+            <span>Usuario activo</span>
+            <strong id="usuario-activo-nombre"></strong>
+          </div>
+          <button class="logout-button" id="cerrar-sesion" type="button" aria-label="Cerrar sesión" title="Cerrar sesión">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M13 4h3a2 2 0 0 1 2 2v14"/>
+              <path d="M2 20h3"/>
+              <path d="M13 20h9"/>
+              <path d="M10 12v.01"/>
+              <path d="M13 4.562v16.157a1 1 0 0 1-1.242.97L5 20V5.562a2 2 0 0 1 1.515-1.94l4-1A2 2 0 0 1 13 4.561Z"/>
+            </svg>
+          </button>
         </div>
       </div>
     </header>
@@ -65,13 +76,19 @@
           <h2>Espacio de trabajo</h2>
           <ul>
             <li><a href="#proyectos">Mis proyectos</a></li>
+            <li><a href="#proyectos-compartidos">Proyectos compartidos</a></li>
             <li><a href="#compartidas">Tarjetas compartidas</a></li>
           </ul>
         </nav>
 
         <nav id="proyectos" aria-label="Mis proyectos">
-          <h2>Proyectos</h2>
+          <h2>Mis proyectos</h2>
           <ul id="lista-proyectos"></ul>
+        </nav>
+
+        <nav id="proyectos-compartidos" aria-label="Proyectos compartidos conmigo">
+          <h2>Compartidos conmigo</h2>
+          <ul id="lista-proyectos-compartidos"></ul>
         </nav>
       </aside>
 
@@ -79,25 +96,28 @@
         <section id="tablero-web" aria-labelledby="titulo-tablero">
           <header class="board-title-header">
             <div>
-              <p>Proyecto</p>
+              <p id="rol-proyecto">Proyecto</p>
               <h1 id="titulo-tablero"></h1>
             </div>
-            <button class="create-card-control" id="abrir-modal-tarjeta" type="button" aria-label="Crear nueva tarjeta">
-              <span aria-hidden="true">+</span>
-              <span>Crear tarjeta</span>
-            </button>
+            <div class="board-header-actions">
+              <button class="share-project-control" id="abrir-modal-compartir" type="button" hidden>Compartir</button>
+              <button class="create-card-control" id="abrir-modal-tarjeta" type="button" aria-label="Crear nueva tarjeta">
+                <span aria-hidden="true">+</span>
+                <span>Crear tarjeta</span>
+              </button>
+            </div>
           </header>
 
           <div class="board-columns" aria-label="Columnas del tablero">
-            <section class="board-column" aria-labelledby="titulo-pendiente">
+            <section class="board-column" data-estado="pendiente" aria-labelledby="titulo-pendiente">
               <h2 id="titulo-pendiente">Pendiente</h2>
             </section>
 
-            <section class="board-column" aria-labelledby="titulo-progreso">
+            <section class="board-column" data-estado="progreso" aria-labelledby="titulo-progreso">
               <h2 id="titulo-progreso">En progreso</h2>
             </section>
 
-            <section class="board-column" aria-labelledby="titulo-hecho">
+            <section class="board-column" data-estado="hecho" aria-labelledby="titulo-hecho">
               <h2 id="titulo-hecho">Hecho</h2>
             </section>
           </div>
@@ -122,12 +142,22 @@
         <textarea id="descripcion-tarjeta" name="descripcion" rows="3" placeholder="Añade algunos detalles"></textarea>
         <label for="usuario-asignado">Asignada a</label>
         <select id="usuario-asignado" name="asignado"></select>
-        <label for="usuario-compartido">Compartir con (opcional)</label>
-        <select id="usuario-compartido" name="compartido">
-          <option value="">No compartir</option>
-        </select>
+        <fieldset class="share-picker" id="compartir-tarjeta"></fieldset>
         <button type="submit">Añadir tarjeta</button>
       </form>
     </dialog>
+
+    <dialog class="task-modal" id="modal-compartir" aria-labelledby="titulo-modal-compartir">
+      <form class="new-task-form" id="formulario-compartir">
+        <header class="task-modal-header">
+          <h2 id="titulo-modal-compartir">Compartir proyecto</h2>
+          <button class="close-modal-button" id="cerrar-modal-compartir" type="button" aria-label="Cerrar">×</button>
+        </header>
+        <p class="share-help">Los editores pueden crear, mover, editar y eliminar tarjetas. Los lectores solo pueden verlas.</p>
+        <div class="permission-list" id="lista-permisos"></div>
+        <p class="auth-error share-error" id="compartir-error" role="alert"></p>
+        <button type="submit">Guardar permisos</button>
+      </form>
+    </dialog>
   </body>
-</html>
+</html>
