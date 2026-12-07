@@ -1,7 +1,12 @@
 const mongoose = require("mongoose");
 
 const proyectoSchema = new mongoose.Schema({
-  nombre: { type: String, required: true, trim: true },
+  nombre: {
+    type: String,
+    required: [true, "El nombre del proyecto es obligatorio"],
+    trim: true,
+    maxlength: [60, "El nombre del proyecto no puede superar los 60 caracteres"],
+  },
   propietario: { type: mongoose.Schema.Types.ObjectId, ref: "Usuario", required: true },
   miembros: [{ type: mongoose.Schema.Types.ObjectId, ref: "Usuario" }],
   lectores: [{ type: mongoose.Schema.Types.ObjectId, ref: "Usuario" }],

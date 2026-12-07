@@ -2,8 +2,22 @@ const mongoose = require("mongoose");
 const bcrypt = require("bcryptjs");
 
 const usuarioSchema = new mongoose.Schema({
-  nombre: { type: String, required: true, trim: true },
-  email: { type: String, required: true, unique: true, lowercase: true, trim: true },
+  nombre: {
+    type: String,
+    required: [true, "El nombre es obligatorio"],
+    trim: true,
+    minlength: [2, "El nombre debe tener al menos 2 caracteres"],
+    maxlength: [60, "El nombre no puede superar los 60 caracteres"],
+  },
+  email: {
+    type: String,
+    required: [true, "El email es obligatorio"],
+    unique: true,
+    lowercase: true,
+    trim: true,
+    maxlength: [120, "El email no puede superar los 120 caracteres"],
+    match: [/^[^\s@]+@[^\s@]+\.[^\s@]+$/, "El email no tiene un formato válido"],
+  },
   password: { type: String, required: true },
 }, { timestamps: true });
 

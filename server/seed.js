@@ -1,16 +1,11 @@
 require("dotenv").config();
 
-const dns = require("dns");
 const mongoose = require("mongoose");
 const { usuariosDemo, vaciarBaseDeDatos, crearDatosDemo } = require("./datos-demo");
+const { conectarMongo } = require("./conexion");
 
 async function sembrar() {
-  if (!process.env.MONGODB_URI) throw new Error("Falta MONGODB_URI en el archivo .env");
-  if (process.env.DNS_SERVERS) {
-    dns.setServers(process.env.DNS_SERVERS.split(",").map((servidor) => servidor.trim()));
-  }
-
-  await mongoose.connect(process.env.MONGODB_URI);
+  await conectarMongo(process.env.MONGODB_URI);
   await vaciarBaseDeDatos();
   await crearDatosDemo();
   console.log(`Base de datos "${mongoose.connection.name}" reiniciada con los datos de demostración:`);

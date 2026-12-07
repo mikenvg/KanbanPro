@@ -15,6 +15,9 @@ const listaCompartidas = document.querySelector("#lista-compartidas");
 const modalTarjeta = document.querySelector("#modal-tarjeta");
 const abrirModalTarjeta = document.querySelector("#abrir-modal-tarjeta");
 const cerrarModalTarjeta = document.querySelector("#cerrar-modal-tarjeta");
+const tarjetaError = document.querySelector("#tarjeta-error");
+const regionAvisos = document.querySelector("#avisos");
+const reducirMovimiento = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 const columnas = {
   pendiente: document.querySelector("#titulo-pendiente").parentElement,
@@ -36,6 +39,21 @@ let tarjetas = [];
 let usuarioActivoId = null;
 let proyectoActivoId = null;
 
+function avisar(mensaje, tipo = "exito") {
+  const aviso = crearElemento("div", mensaje, "toast");
+  aviso.classList.add(`toast-${tipo}`);
+  if (tipo === "error") aviso.setAttribute("role", "alert");
+
+  const cerrar = crearElemento("button", "×", "toast-close");
+  cerrar.type = "button";
+  cerrar.setAttribute("aria-label", "Cerrar aviso");
+  cerrar.addEventListener("click", () => aviso.remove());
+  aviso.append(cerrar);
+
+  regionAvisos.append(aviso);
+  setTimeout(() => aviso.remove(), tipo === "error" ? 7000 : 3500);
+}
+
 async function api(url, opciones = {}) {
   const respuesta = await fetch(url, {
     ...opciones,
@@ -43,10 +61,17 @@ async function api(url, opciones = {}) {
       "Content-Type": "application/json",
       ...(opciones.headers || {}),
     },
+  }).catch(() => {
+    throw new Error("No se pudo conectar con el servidor. Comprueba tu conexión.");
   });
 
   if (!respuesta.ok) {
     const cuerpo = await respuesta.json().catch(() => ({}));
+    if (respuesta.status === 401 && !url.startsWith("/api/auth/")) {
+      avisar("Tu sesión ha caducado. Vuelve a iniciar sesión.", "error");
+      setTimeout(() => window.location.reload(), 1500);
+    }
+    if (respuesta.status >= 500) throw new Error("Error del servidor. Inténtalo de nuevo en unos segundos.");
     throw new Error(cuerpo.error || `Error HTTP ${respuesta.status}`);
   }
 
@@ -178,8 +203,13 @@ function crearItemProyecto(proyecto) {
   botonEliminar.addEventListener("click", async () => {
     if (!window.confirm(`¿Eliminar el proyecto «${proyecto.nombre}» y todas sus tarjetas?`)) return;
 
-    await api(`/api/proyectos/${proyecto._id}`, { method: "DELETE" });
-    await cargarDatos();
+    try {
+      await api(`/api/proyectos/${proyecto._id}`, { method: "DELETE" });
+      avisar(`Proyecto «${proyecto.nombre}» eliminado`);
+      await cargarDatos();
+    } catch (error) {
+      avisar(error.message, "error");
+    }
   });
 
   item.append(botonEliminar);
@@ -247,14 +277,15 @@ function cargarPermisos() {
 
 async function moverTarjeta(id, nuevoEstado) {
   try {
-    await api(`/api/tarjetas/${id}`, {
+    const tarjeta = await api(`/api/tarjetas/${id}`, {
       method: "PATCH",
       body: JSON.stringify({ estado: nuevoEstado }),
     });
+    avisar(`«${tarjeta.titulo}» movida a ${nombresEstado[nuevoEstado]}`);
   } catch (error) {
-    alert(error.message);
+    avisar(error.message, "error");
   }
-  await cargarDatos();
+  await cargarDatos().catch((error) => avisar(error.message, "error"));
 }
 
 function crearAsaArrastre(tarjeta) {
@@ -289,7 +320,7 @@ function activarArrastre() {
       draggable: ".task-card[data-editable='true']",
       handle: ".drag-handle",
       sort: false,
-      animation: 150,
+      animation: reducirMovimiento ? 0 : 150,
       ghostClass: "task-card-ghost",
       chosenClass: "task-card-chosen",
       onStart: () => tablero.classList.add("is-dragging"),
@@ -308,13 +339,18 @@ async function editarTarjeta(id, tarjetaActual) {
   if (!tarjeta) return;
 
   const formulario = crearElemento("form", null, "edit-task-form");
+  formulario.setAttribute("aria-label", `Editar tarjeta «${tarjeta.titulo}»`);
   const titulo = document.createElement("input");
   titulo.value = tarjeta.titulo;
   titulo.required = true;
+  titulo.maxLength = 100;
+  titulo.setAttribute("aria-label", "Título de la tarjeta");
 
   const descripcion = document.createElement("textarea");
   descripcion.rows = 3;
+  descripcion.maxLength = 1000;
   descripcion.value = tarjeta.descripcion || "";
+  descripcion.setAttribute("aria-label", "Descripción de la tarjeta");
 
   const compartir = crearSelectorCompartir(tarjeta.compartidaCon || []);
 
@@ -343,9 +379,10 @@ async function editarTarjeta(id, tarjetaActual) {
           compartidaCon: usuariosMarcados(compartir),
         }),
       });
+      avisar("Tarjeta guardada");
       await cargarDatos();
     } catch (error) {
-      alert(error.message);
+      avisar(error.message, "error");
     }
   });
 }
@@ -354,8 +391,13 @@ async function eliminarTarjeta(id) {
   const tarjeta = tarjetas.find((elemento) => elemento._id === id);
   if (!tarjeta || !window.confirm(`¿Eliminar la tarjeta «${tarjeta.titulo}»?`)) return;
 
-  await api(`/api/tarjetas/${id}`, { method: "DELETE" });
-  await cargarDatos();
+  try {
+    await api(`/api/tarjetas/${id}`, { method: "DELETE" });
+    avisar(`Tarjeta «${tarjeta.titulo}» eliminada`);
+    await cargarDatos();
+  } catch (error) {
+    avisar(error.message, "error");
+  }
 }
 
 function mostrarTarjeta(tarjeta) {
@@ -402,9 +444,13 @@ function cargarVista() {
   cargarUsuarios();
   cargarProyectos();
 
-  tarjetas
-    .filter((tarjeta) => tarjeta.proyecto === proyectoActivoId)
-    .forEach(mostrarTarjeta);
+  const delProyecto = tarjetas.filter((tarjeta) => tarjeta.proyecto === proyectoActivoId);
+  delProyecto.forEach(mostrarTarjeta);
+  Object.entries(columnas).forEach(([estado, columna]) => {
+    const cantidad = delProyecto.filter((tarjeta) => tarjeta.estado === estado).length;
+    const contador = columna.querySelector(".column-count");
+    contador.textContent = cantidad;
+  });
 
   listaCompartidas.replaceChildren();
   const compartidas = tarjetas.filter((tarjeta) =>
@@ -439,7 +485,7 @@ function cargarVista() {
           proyectoActivoId = proyecto._id;
           cargarVista();
           const enTablero = document.querySelector(`.board-columns .task-card[data-id="${tarjeta._id}"]`);
-          enTablero?.scrollIntoView({ behavior: "smooth", block: "center" });
+          enTablero?.scrollIntoView({ behavior: reducirMovimiento ? "auto" : "smooth", block: "center" });
           enTablero?.classList.add("task-card-highlight");
           setTimeout(() => enTablero?.classList.remove("task-card-highlight"), 1600);
         });
@@ -494,6 +540,7 @@ formularioCompartir.addEventListener("submit", async (evento) => {
       body: JSON.stringify({ miembros: conRol("editor"), lectores: conRol("lector") }),
     });
     modalCompartir.close();
+    avisar("Permisos actualizados");
     await cargarDatos();
   } catch (error) {
     compartirError.textContent = error.message;
@@ -505,15 +552,20 @@ formularioProyecto.addEventListener("submit", async (evento) => {
   const nombre = new FormData(formularioProyecto).get("nombre").trim();
   if (!nombre) return;
 
-  const proyecto = await api("/api/proyectos", {
-    method: "POST",
-    body: JSON.stringify({ nombre }),
-  });
+  try {
+    const proyecto = await api("/api/proyectos", {
+      method: "POST",
+      body: JSON.stringify({ nombre }),
+    });
 
-  formularioProyecto.reset();
-  await cargarDatos();
-  proyectoActivoId = proyecto._id;
-  cargarVista();
+    formularioProyecto.reset();
+    await cargarDatos();
+    proyectoActivoId = proyecto._id;
+    cargarVista();
+    avisar(`Proyecto «${proyecto.nombre}» creado`);
+  } catch (error) {
+    avisar(error.message, "error");
+  }
 });
 
 formularioTarjeta.addEventListener("submit", async (evento) => {
@@ -522,29 +574,39 @@ formularioTarjeta.addEventListener("submit", async (evento) => {
   const titulo = datosFormulario.get("titulo").trim();
   if (!titulo) return;
 
-  await api("/api/tarjetas", {
-    method: "POST",
-    body: JSON.stringify({
-      titulo,
-      descripcion: datosFormulario.get("descripcion").trim(),
-      estado: "pendiente",
-      proyecto: proyectoActivoId,
-      asignadaA: datosFormulario.get("asignado"),
-      compartidaCon: datosFormulario.getAll("compartido"),
-    }),
-  });
+  const boton = formularioTarjeta.querySelector("button[type='submit']");
+  boton.disabled = true;
+  tarjetaError.textContent = "";
 
-  formularioTarjeta.reset();
-  await cargarDatos();
-  modalTarjeta.close();
-  abrirModalTarjeta.focus();
+  try {
+    await api("/api/tarjetas", {
+      method: "POST",
+      body: JSON.stringify({
+        titulo,
+        descripcion: datosFormulario.get("descripcion").trim(),
+        estado: "pendiente",
+        proyecto: proyectoActivoId,
+        asignadaA: datosFormulario.get("asignado"),
+        compartidaCon: datosFormulario.getAll("compartido"),
+      }),
+    });
+
+    modalTarjeta.close();
+    avisar(`Tarjeta «${titulo}» creada`);
+    await cargarDatos();
+    abrirModalTarjeta.focus();
+  } catch (error) {
+    tarjetaError.textContent = error.message;
+  } finally {
+    boton.disabled = false;
+  }
 });
 
 activarArrastre();
 
 cargarDatos().catch((error) => {
   console.error(error);
-  alert("No se pudo conectar con el servidor. Comprueba MongoDB Atlas y el archivo .env.");
+  avisar(`No se pudieron cargar los datos: ${error.message}`, "error");
 });
 
 abrirModalTarjeta.addEventListener("click", () => {
@@ -553,14 +615,13 @@ abrirModalTarjeta.addEventListener("click", () => {
   document.querySelector("#titulo-tarjeta").focus();
 });
 
-cerrarModalTarjeta.addEventListener("click", () => {
-  formularioTarjeta.reset();
-  modalTarjeta.close();
-});
+cerrarModalTarjeta.addEventListener("click", () => modalTarjeta.close());
 
 modalTarjeta.addEventListener("click", (evento) => {
-  if (evento.target === modalTarjeta) {
-    formularioTarjeta.reset();
-    modalTarjeta.close();
-  }
+  if (evento.target === modalTarjeta) modalTarjeta.close();
+});
+
+modalTarjeta.addEventListener("close", () => {
+  formularioTarjeta.reset();
+  tarjetaError.textContent = "";
 });

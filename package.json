@@ -7,7 +7,8 @@
     "start": "node server.js",
     "dev": "node --watch server.js",
     "seed": "node server/seed.js",
-    "check": "node --check server.js && node --check app.js && node --check auth.js && node --check server/seed.js"
+    "test": "node --test --test-concurrency=1 --test-reporter=spec",
+    "check": "node --check server.js && node --check public/app.js && node --check public/auth.js && node --check server/seed.js"
   },
   "keywords": [],
   "author": "",
@@ -20,5 +21,8 @@
     "express-session": "^1.18.2",
     "mongoose": "^9.13.2",
     "sortablejs": "^1.15.7"
+  },
+  "devDependencies": {
+    "mongodb-memory-server": "^10.4.3"
   }
 }

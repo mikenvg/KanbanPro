@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="description" content="Gestor de tareas por proyectos y tableros kanban.">
-    <title>Gestor de tareas</title>
+    <title>KanbanPro · Gestor de tareas</title>
     <link rel="stylesheet" href="styles.css">
     <link rel="icon" href="media/favicon.png" sizes="any">
     <script src="vendor/sortablejs/Sortable.min.js" defer></script>
@@ -12,12 +12,15 @@
     <script src="app.js" defer></script>
   </head>
   <body>
+    <a class="skip-link" href="#tablero-web">Saltar al tablero</a>
+    <div class="toast-region" id="avisos" aria-live="polite"></div>
+
     <dialog class="auth-modal" id="modal-autenticacion" aria-labelledby="titulo-autenticacion">
       <form class="auth-form" id="formulario-login">
         <h1 id="titulo-autenticacion">Acceso al gestor</h1>
         <p>Inicia sesión para continuar.</p>
         <label for="login-email">Email</label>
-        <input id="login-email" name="email" type="email" autocomplete="email" required>
+        <input id="login-email" name="email" type="email" autocomplete="email" maxlength="120" required>
         <label for="login-password">Contraseña</label>
         <input id="login-password" name="password" type="password" autocomplete="current-password" required>
         <p class="auth-error" id="login-error" role="alert"></p>
@@ -29,11 +32,12 @@
         <h1>Registro</h1>
         <p>Crea tu usuario en el gestor.</p>
         <label for="registro-nombre">Nombre</label>
-        <input id="registro-nombre" name="nombre" type="text" autocomplete="name" required>
+        <input id="registro-nombre" name="nombre" type="text" autocomplete="name" minlength="2" maxlength="60" required>
         <label for="registro-email">Email</label>
-        <input id="registro-email" name="email" type="email" autocomplete="email" required>
+        <input id="registro-email" name="email" type="email" autocomplete="email" maxlength="120" required>
         <label for="registro-password">Contraseña</label>
-        <input id="registro-password" name="password" type="password" autocomplete="new-password" minlength="6" required>
+        <input id="registro-password" name="password" type="password" autocomplete="new-password" minlength="6" maxlength="72" aria-describedby="registro-password-ayuda" required>
+        <small class="field-help" id="registro-password-ayuda">Mínimo 6 caracteres.</small>
         <p class="auth-error" id="registro-error" role="alert"></p>
         <button type="submit">Registrarme</button>
         <button class="auth-secondary" id="mostrar-login" type="button">Ya tengo cuenta</button>
@@ -41,14 +45,14 @@
     </dialog>
 
     <header class="app-header">
-      <a class="app-brand" href="#inicio" aria-label="Info Pro, inicio">
-        <img src="media/logoinfo.png" alt="Info Pro">
+      <a class="app-brand" href="#inicio" aria-label="KanbanPro, inicio">
+        <img src="media/logoinfo.png" alt="">
       </a>
       <div class="header-actions">
         <form class="new-project-form" id="formulario-proyecto">
           <label class="sr-only" for="nombre-proyecto">Nombre del nuevo proyecto</label>
           <div class="project-input-wrap">
-            <input id="nombre-proyecto" name="nombre" type="text" required placeholder="Crear nuevo proyecto...">
+            <input id="nombre-proyecto" name="nombre" type="text" maxlength="60" required placeholder="Crear nuevo proyecto...">
             <button type="submit" aria-label="Crear proyecto" title="Crear proyecto">+</button>
           </div>
         </form>
@@ -110,15 +114,15 @@
 
           <div class="board-columns" aria-label="Columnas del tablero">
             <section class="board-column" data-estado="pendiente" aria-labelledby="titulo-pendiente">
-              <h2 id="titulo-pendiente">Pendiente</h2>
+              <h2 id="titulo-pendiente">Pendiente <span class="column-count"></span></h2>
             </section>
 
             <section class="board-column" data-estado="progreso" aria-labelledby="titulo-progreso">
-              <h2 id="titulo-progreso">En progreso</h2>
+              <h2 id="titulo-progreso">En progreso <span class="column-count"></span></h2>
             </section>
 
             <section class="board-column" data-estado="hecho" aria-labelledby="titulo-hecho">
-              <h2 id="titulo-hecho">Hecho</h2>
+              <h2 id="titulo-hecho">Hecho <span class="column-count"></span></h2>
             </section>
           </div>
         </section>
@@ -137,12 +141,13 @@
           <button class="close-modal-button" id="cerrar-modal-tarjeta" type="button" aria-label="Cerrar">×</button>
         </header>
         <label for="titulo-tarjeta">Nueva tarjeta</label>
-        <input id="titulo-tarjeta" name="titulo" type="text" placeholder="Escribe un título" required>
+        <input id="titulo-tarjeta" name="titulo" type="text" placeholder="Escribe un título" maxlength="100" required>
         <label for="descripcion-tarjeta">Descripción (opcional)</label>
-        <textarea id="descripcion-tarjeta" name="descripcion" rows="3" placeholder="Añade algunos detalles"></textarea>
+        <textarea id="descripcion-tarjeta" name="descripcion" rows="3" placeholder="Añade algunos detalles" maxlength="1000"></textarea>
         <label for="usuario-asignado">Asignada a</label>
         <select id="usuario-asignado" name="asignado"></select>
         <fieldset class="share-picker" id="compartir-tarjeta"></fieldset>
+        <p class="auth-error share-error" id="tarjeta-error" role="alert"></p>
         <button type="submit">Añadir tarjeta</button>
       </form>
     </dialog>

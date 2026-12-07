@@ -21,9 +21,12 @@ async function apiAuth(url, opciones = {}) {
       "Content-Type": "application/json",
       ...(opciones.headers || {}),
     },
+  }).catch(() => {
+    throw new Error("No se pudo conectar con el servidor.");
   });
 
   const datos = await respuesta.json().catch(() => ({}));
+  if (respuesta.status >= 500) throw new Error("Error del servidor. Inténtalo de nuevo en unos segundos.");
   if (!respuesta.ok) {
     throw new Error(datos.error || `Error HTTP ${respuesta.status}`);
   }
@@ -63,6 +66,8 @@ formularioLogin.addEventListener("submit", async (evento) => {
   loginError.textContent = "";
 
   const datos = new FormData(formularioLogin);
+  const boton = formularioLogin.querySelector("button[type='submit']");
+  boton.disabled = true;
   try {
     const usuario = await apiAuth("/api/auth/login", {
       method: "POST",
@@ -76,6 +81,7 @@ formularioLogin.addEventListener("submit", async (evento) => {
     window.location.reload();
   } catch (error) {
     loginError.textContent = error.message;
+    boton.disabled = false;
   }
 });
 
@@ -84,6 +90,8 @@ formularioRegistro.addEventListener("submit", async (evento) => {
   registroError.textContent = "";
 
   const datos = new FormData(formularioRegistro);
+  const boton = formularioRegistro.querySelector("button[type='submit']");
+  boton.disabled = true;
   try {
     const usuario = await apiAuth("/api/auth/registro", {
       method: "POST",
@@ -98,11 +106,18 @@ formularioRegistro.addEventListener("submit", async (evento) => {
     window.location.reload();
   } catch (error) {
     registroError.textContent = error.message;
+    boton.disabled = false;
   }
 });
 
-document.querySelector("#mostrar-registro").addEventListener("click", () => mostrarFormulario("registro"));
-document.querySelector("#mostrar-login").addEventListener("click", () => mostrarFormulario("login"));
+document.querySelector("#mostrar-registro").addEventListener("click", () => {
+  mostrarFormulario("registro");
+  document.querySelector("#registro-nombre").focus();
+});
+document.querySelector("#mostrar-login").addEventListener("click", () => {
+  mostrarFormulario("login");
+  document.querySelector("#login-email").focus();
+});
 
 const botonCerrarSesion = document.querySelector("#cerrar-sesion");
 if (botonCerrarSesion) {
@@ -111,7 +126,7 @@ if (botonCerrarSesion) {
       await apiAuth("/api/auth/logout", { method: "POST", body: "{}" });
       window.location.reload();
     } catch (error) {
-      console.error(error);
+      if (typeof avisar === "function") avisar(error.message, "error");
     }
   });
 }
