@@ -101,7 +101,21 @@
           <header class="board-title-header">
             <div>
               <p id="rol-proyecto">Proyecto</p>
-              <h1 id="titulo-tablero"></h1>
+              <div class="board-title-row">
+                <h1 id="titulo-tablero"></h1>
+                <button class="rename-project-control" id="renombrar-proyecto" type="button" aria-label="Renombrar proyecto" title="Renombrar proyecto" hidden>
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 20h9"/>
+                    <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>
+                  </svg>
+                </button>
+              </div>
+              <form class="rename-form" id="formulario-renombrar" hidden>
+                <label class="sr-only" for="nuevo-nombre-proyecto">Nuevo nombre del proyecto</label>
+                <input id="nuevo-nombre-proyecto" name="nombre" type="text" maxlength="60" required>
+                <button type="submit">Guardar</button>
+                <button class="secondary-action" id="cancelar-renombrar" type="button">Cancelar</button>
+              </form>
             </div>
             <div class="board-header-actions">
               <button class="share-project-control" id="abrir-modal-compartir" type="button" hidden>Compartir</button>

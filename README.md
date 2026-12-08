@@ -4,6 +4,7 @@ Gestor Kanban por proyectos con usuarios, permisos y tarjetas compartidas.
 
 **Arquitectura:** navegador (HTML, CSS y JavaScript en `public/`) → API REST con Express (`server.js`) → modelos de Mongoose (`server/models/`) → MongoDB Atlas.
 
+
 ## Estructura
 
 ```text
@@ -123,7 +124,7 @@ Las pruebas arrancan un MongoDB temporal en memoria, así que **no tocan Atlas**
 
 ## Funcionalidades
 - Registro, inicio y cierre de sesión con contraseñas cifradas (bcrypt) y sesiones (`express-session`).
-- Proyectos con propietario, editores y lectores, gestionados desde el botón "Compartir".
+- Proyectos con propietario, editores y lectores, gestionados desde el botón "Compartir". El propietario puede renombrarlos con el lápiz junto al título.
 - Tablero Kanban con arrastrar y soltar (SortableJS) desde el asa de cada tarjeta, o con las flechas ←/→ con el foco en el asa.
 - Tarjetas asignables a participantes del proyecto y compartibles con cualquier usuario.
 - Barra lateral con "Mis proyectos" y "Compartidos conmigo", y sección "Tarjetas compartidas conmigo".

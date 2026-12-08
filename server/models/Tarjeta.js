@@ -21,7 +21,7 @@ const tarjetaSchema = new mongoose.Schema({
   proyecto: { type: mongoose.Schema.Types.ObjectId, ref: "Proyecto", required: true },
   creadaPor: { type: mongoose.Schema.Types.ObjectId, ref: "Usuario", required: true },
   asignadaA: { type: mongoose.Schema.Types.ObjectId, ref: "Usuario" },
-  compartidaCon: [{ type: mongoose.Schema.Types.ObjectId, ref: "Usuario" }],
+  compartidaCon: [{ type: mongoose.Schema.Types.ObjectId, ref: "Usuario" }],     // Usuarios que ven la tarjeta en "Tarjetas compartidas" aunque no tengan acceso al proyecto.
 }, { timestamps: true });
 
 module.exports = mongoose.model("Tarjeta", tarjetaSchema);

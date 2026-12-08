@@ -41,12 +41,6 @@ a {
   text-decoration: none;
 }
 
-.app-header p {
-  margin: 0;
-  color: var(--color-aqua);
-  font-size: 14px;
-}
-
 .app-layout {
   min-height: calc(100vh - 68px);
   display: grid;
@@ -117,11 +111,6 @@ main {
   font-size: 30px;
 }
 
-#tablero-web > header p:last-child {
-  margin: 0;
-  font-size: 14px;
-}
-
 .board-title-header {
   display: flex;
   align-items: flex-end;
@@ -182,37 +171,10 @@ main {
   height: auto;
 }
 
-.board-column-header {
-  min-height: 38px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
 .board-column h2 {
   margin: 2px 2px 14px;
   color: var(--color-teal);
   font-size: 15px;
-}
-
-.create-card-button {
-  width: 34px;
-  height: 34px;
-  flex: 0 0 34px;
-  border: 0;
-  border-radius: 50%;
-  color: #ffffff;
-  background: var(--color-teal);
-  font-size: 22px;
-  line-height: 34px;
-  cursor: pointer;
-  transition: background 150ms ease, transform 150ms ease;
-}
-
-.create-card-button:hover {
-  background: var(--color-navy);
-  transform: scale(1.05);
 }
 
 .task-card {
@@ -441,16 +403,6 @@ main {
   color: var(--color-gray);
   font-size: 13px;
   white-space: nowrap;
-}
-
-.active-user-control select {
-  min-width: 150px;
-  padding: 6px 8px;
-  border: 1px solid var(--color-aqua);
-  border-radius: 4px;
-  color: var(--color-navy);
-  background: var(--color-gray);
-  font: inherit;
 }
 
 .logout-button {
@@ -1034,4 +986,71 @@ button:disabled {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+.board-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rename-project-control {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 4px;
+  color: var(--color-teal);
+  background: transparent;
+  cursor: pointer;
+  transition: color 150ms ease, background 150ms ease;
+}
+
+.rename-project-control:hover {
+  color: var(--color-navy);
+  background: var(--color-aqua);
+}
+
+.rename-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.rename-form input {
+  width: min(360px, 100%);
+  padding: 7px 10px;
+  border: 1px solid var(--color-teal);
+  border-radius: 4px;
+  color: var(--color-navy);
+  background: #ffffff;
+  font: inherit;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.rename-form button {
+  min-height: 38px;
+  padding: 7px 14px;
+  border: 1px solid var(--color-teal);
+  border-radius: 4px;
+  color: #ffffff;
+  background: var(--color-teal);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.rename-form .secondary-action {
+  color: var(--color-teal);
+  background: transparent;
+}
+
+.board-title-header > div:first-child {
+  flex: 1;
+  min-width: 0;
 }

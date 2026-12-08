@@ -8,7 +8,9 @@ const proyectoSchema = new mongoose.Schema({
     maxlength: [60, "El nombre del proyecto no puede superar los 60 caracteres"],
   },
   propietario: { type: mongoose.Schema.Types.ObjectId, ref: "Usuario", required: true },
+  // miembros son los editores: pueden crear, mover, editar y borrar tarjetas.
   miembros: [{ type: mongoose.Schema.Types.ObjectId, ref: "Usuario" }],
+  // lectores solo pueden ver el proyecto y sus tarjetas.
   lectores: [{ type: mongoose.Schema.Types.ObjectId, ref: "Usuario" }],
 }, { timestamps: true });
 

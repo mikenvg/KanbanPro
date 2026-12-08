@@ -9,6 +9,10 @@ const formularioCompartir = document.querySelector("#formulario-compartir");
 const listaPermisos = document.querySelector("#lista-permisos");
 const compartirError = document.querySelector("#compartir-error");
 const tituloTablero = document.querySelector("#titulo-tablero");
+const filaTitulo = document.querySelector(".board-title-row");
+const botonRenombrar = document.querySelector("#renombrar-proyecto");
+const formularioRenombrar = document.querySelector("#formulario-renombrar");
+const nuevoNombreProyecto = document.querySelector("#nuevo-nombre-proyecto");
 const usuarioAsignado = document.querySelector("#usuario-asignado");
 let compartirTarjeta = document.querySelector("#compartir-tarjeta");
 const listaCompartidas = document.querySelector("#lista-compartidas");
@@ -33,12 +37,14 @@ const iconoArrastrar = `<svg viewBox="0 0 24 24" width="16" height="16" fill="cu
   <circle cx="9" cy="19" r="1.6"/><circle cx="15" cy="19" r="1.6"/>
 </svg>`;
 
+//Copia en la memoria lo que devuelve la API.
 let usuarios = [];
 let proyectos = [];
 let tarjetas = [];
 let usuarioActivoId = null;
 let proyectoActivoId = null;
 
+// Muestra un toast. La región #avisos tiene aria-live, ademas los errores usan role="alert".
 function avisar(mensaje, tipo = "exito") {
   const aviso = crearElemento("div", mensaje, "toast");
   aviso.classList.add(`toast-${tipo}`);
@@ -54,6 +60,8 @@ function avisar(mensaje, tipo = "exito") {
   setTimeout(() => aviso.remove(), tipo === "error" ? 7000 : 3500);
 }
 
+//Envoltorio de fetch para la API que convierte cualquier fallo en un Error con mensaje de servidor. Si la sesión ha caducado (401), vuelve al login.
+// 
 async function api(url, opciones = {}) {
   const respuesta = await fetch(url, {
     ...opciones,
@@ -89,6 +97,7 @@ function puedeEditar(rol) {
   return rol === "propietario" || rol === "editor";
 }
 
+// Solo decide qué botones se muestran porque el permiso real lo comprueba el server.
 function puedeModificarTarjeta(tarjeta) {
   const proyecto = proyectos.find((item) => item._id === tarjeta.proyecto);
   return puedeEditar(proyecto?.rol);
@@ -112,6 +121,7 @@ function proyectoActivo() {
   return proyectos.find((proyecto) => proyecto._id === proyectoActivoId);
 }
 
+// Usa textContent y no innerHTML asi que el texto de los usuarios nunca se interpreta como HTML.
 function crearElemento(etiqueta, texto, clase) {
   const elemento = document.createElement(etiqueta);
   if (texto) elemento.textContent = texto;
@@ -126,6 +136,7 @@ function limpiarTarjetasDinamicas() {
   });
 }
 
+//Marcadores para seleccionar con qué usuarios se comparte una tarjeta (todos menos uno mismo).
 function crearSelectorCompartir(seleccionados = []) {
   const grupo = crearElemento("fieldset", null, "share-picker");
   grupo.append(crearElemento("legend", "Compartir con (opcional)"));
@@ -242,6 +253,17 @@ function cargarProyectos() {
   rolProyecto.textContent = proyecto ? `Proyecto · ${nombresRol[proyecto.rol]}` : "Proyecto";
   abrirModalTarjeta.hidden = !puedeEditar(proyecto?.rol);
   abrirModalCompartir.hidden = proyecto?.rol !== "propietario";
+  botonRenombrar.hidden = proyecto?.rol !== "propietario";
+  mostrarRenombrar(false);
+}
+
+function mostrarRenombrar(visible) {
+  formularioRenombrar.hidden = !visible;
+  filaTitulo.hidden = visible;
+  if (visible) {
+    nuevoNombreProyecto.value = proyectoActivo()?.nombre || "";
+    nuevoNombreProyecto.select();
+  }
 }
 
 function cargarPermisos() {
@@ -275,6 +297,8 @@ function cargarPermisos() {
     });
 }
 
+// Guarda el nuevo estado y recarga los datos. En caso de que el servidor lo rechace, al recargar la tarjeta vuelve a su columna.
+
 async function moverTarjeta(id, nuevoEstado) {
   try {
     const tarjeta = await api(`/api/tarjetas/${id}`, {
@@ -287,6 +311,8 @@ async function moverTarjeta(id, nuevoEstado) {
   }
   await cargarDatos().catch((error) => avisar(error.message, "error"));
 }
+
+// Asa de arrastre y botón para que con el teclado se pueda mover la tarjeta de columna.
 
 function crearAsaArrastre(tarjeta) {
   const asa = crearElemento("button", null, "drag-handle");
@@ -311,6 +337,8 @@ function crearAsaArrastre(tarjeta) {
   return asa;
 }
 
+// Convierte cada columna en una zona de SortableJS. Solo se arrastran tarjetas
+// editables y solo desde el asa. El sort esta false porque el orden dentro de la columna no se guarda.
 function activarArrastre() {
   const tablero = document.querySelector(".board-columns");
 
@@ -400,6 +428,7 @@ async function eliminarTarjeta(id) {
   }
 }
 
+// Pinta una tarjeta en su respectiva columna.
 function mostrarTarjeta(tarjeta) {
   const elemento = crearElemento("article", null, "task-card");
   elemento.dataset.api = "true";
@@ -439,6 +468,7 @@ function mostrarTarjeta(tarjeta) {
   columnas[tarjeta.estado].append(elemento);
 }
 
+// Pinta toda la interfaz otra vez a partir del estado en memoria.
 function cargarVista() {
   limpiarTarjetasDinamicas();
   cargarUsuarios();
@@ -453,6 +483,7 @@ function cargarVista() {
   });
 
   listaCompartidas.replaceChildren();
+  // Sección "Tarjetas compartidas conmigo".
   const compartidas = tarjetas.filter((tarjeta) =>
     (tarjeta.compartidaCon || []).includes(usuarioActivoId)
   );
@@ -499,6 +530,8 @@ function cargarVista() {
   }
 }
 
+// Descarga usuarios, proyectos y tarjetas en paralelo. Sin sesión no hace nada porque auth.js muestra el login.
+
 async function cargarDatos() {
   const sesion = await api("/api/auth/sesion").catch(() => null);
   if (!sesion?.autenticado) return;
@@ -516,6 +549,38 @@ async function cargarDatos() {
 
   cargarVista();
 }
+
+botonRenombrar.addEventListener("click", () => mostrarRenombrar(true));
+
+document.querySelector("#cancelar-renombrar").addEventListener("click", () => {
+  mostrarRenombrar(false);
+  botonRenombrar.focus();
+});
+
+formularioRenombrar.addEventListener("keydown", (evento) => {
+  if (evento.key === "Escape") {
+    mostrarRenombrar(false);
+    botonRenombrar.focus();
+  }
+});
+
+formularioRenombrar.addEventListener("submit", async (evento) => {
+  evento.preventDefault();
+  const nombre = nuevoNombreProyecto.value.trim();
+  if (!nombre) return;
+
+  try {
+    await api(`/api/proyectos/${proyectoActivoId}`, {
+      method: "PATCH",
+      body: JSON.stringify({ nombre }),
+    });
+    avisar(`Proyecto renombrado a «${nombre}»`);
+    await cargarDatos();
+    botonRenombrar.focus();
+  } catch (error) {
+    avisar(error.message, "error");
+  }
+});
 
 abrirModalCompartir.addEventListener("click", () => {
   cargarPermisos();
@@ -604,6 +669,7 @@ formularioTarjeta.addEventListener("submit", async (evento) => {
 
 activarArrastre();
 
+// Carga inicial al abrir la página.
 cargarDatos().catch((error) => {
   console.error(error);
   avisar(`No se pudieron cargar los datos: ${error.message}`, "error");

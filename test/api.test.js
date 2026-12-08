@@ -12,6 +12,8 @@ let mongo;
 let servidor;
 let base;
 
+// Antes de las pruebas: MongoDB temporal en memoria (no se toca Atlas), datos demo
+// y servidor en un puerto libre.
 before(async () => {
   mongo = await MongoMemoryServer.create();
   await mongoose.connect(mongo.getUri("kanban-test"));
@@ -26,6 +28,7 @@ after(async () => {
   await mongo.stop();
 });
 
+// Cliente HTTP mínimo que guarda la cookie de sesión, como haría un navegador.
 function cliente() {
   let cookie = "";
   async function peticion(metodo, ruta, cuerpo, { crudo } = {}) {

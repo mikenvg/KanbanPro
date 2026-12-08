@@ -3,7 +3,7 @@ const mongoose = require("mongoose");
 
 const DNS_PUBLICOS = ["8.8.8.8", "1.1.1.1"];
 
-// Algunas redes (o el DNS local de Windows) no resuelven los registros SRV de
+// Algunas redes (o mi DNS local de Windows, no lo se) no resuelven los registros SRV de
 // mongodb+srv; en ese caso se reintenta con servidores DNS públicos.
 async function conectarMongo(uri) {
   if (!uri) throw new Error("Falta MONGODB_URI en el archivo .env");
