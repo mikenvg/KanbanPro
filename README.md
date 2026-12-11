@@ -198,7 +198,3 @@ Todos los permisos se comprueban en el servidor: una petición directa a la API 
 
 - [Arquitectura, datos y decisiones](ARQUITECTURA.md) — Diagramas, modelo de datos y decisiones de diseño.
 - [Guía de defensa](docs/DEFENSA.md) — Guion de demostración y preguntas probables (no se sube a git).
-
-## Licencia
-
-ISC
