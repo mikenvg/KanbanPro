@@ -25,7 +25,7 @@ sequenceDiagram
     E->>M: Tarjeta.findById(id) y Proyecto.findById(tarjeta.proyecto)
     M->>A: find en tarjetas y proyectos
     A-->>M: Documentos
-    E->>E: rolEnProyecto(): propietario o editor (si no, 403; sin acceso 404)
+    E->>E: rolEnProyecto(): propietario o editor (si no, 403 o 404)
     E->>M: tarjeta.set(campos) y tarjeta.save()
     M->>M: Valida el esquema (estado dentro del enum)
     M->>A: updateOne en tarjetas
