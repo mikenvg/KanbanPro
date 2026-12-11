@@ -81,7 +81,6 @@ const proyectosDemo = [
   },
 ];
 
-// Borra todas las colecciones y vuelve a crear los índices (por ejemplo, el email único).
 async function vaciarBaseDeDatos() {
   const colecciones = await mongoose.connection.db.listCollections().toArray();
   for (const { name } of colecciones) {
@@ -90,9 +89,6 @@ async function vaciarBaseDeDatos() {
   await Promise.all([Usuario.syncIndexes(), Proyecto.syncIndexes(), Tarjeta.syncIndexes()]);
 }
 
-// Crea usuarios, proyectos y tarjetas. Los datos usan claves ("ana", "luis"...) que
-// aquí se sustituyen por los _id reales de MongoDB. Se usa create() para que se
-// ejecute el hook que cifra las contraseñas.
 async function crearDatosDemo() {
   const usuarios = {};
   for (const { clave, ...datos } of usuariosDemo) {

@@ -6,7 +6,6 @@ const registroError = document.querySelector("#registro-error");
 const aplicarHeader = document.querySelector(".app-header");
 const aplicarLayout = document.querySelector(".app-layout");
 
-// Cambio de formulario entre login y registro.
 function mostrarFormulario(formulario) {
   formularioLogin.hidden = formulario !== "login";
   formularioRegistro.hidden = formulario !== "registro";
@@ -34,7 +33,6 @@ async function apiAuth(url, opciones = {}) {
   return datos;
 }
 
-// Muestra la aplicación si hay usuario o solo el modal si no.
 function aplicarAutenticacion(usuario) {
   if (aplicarHeader) aplicarHeader.hidden = !usuario;
   if (aplicarLayout) aplicarLayout.hidden = !usuario;

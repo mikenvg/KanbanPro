@@ -3,6 +3,8 @@ const assert = require("node:assert/strict");
 const mongoose = require("mongoose");
 const { MongoMemoryServer } = require("mongodb-memory-server");
 
+process.env.SESSION_SECRET = "test-secret-key-for-testing-only-min-32-chars";
+
 const app = require("../server");
 const { crearDatosDemo } = require("../server/datos-demo");
 const Proyecto = require("../server/models/Proyecto");
@@ -12,8 +14,6 @@ let mongo;
 let servidor;
 let base;
 
-// Antes de las pruebas: MongoDB temporal en memoria (no se toca Atlas), datos demo
-// y servidor en un puerto libre.
 before(async () => {
   mongo = await MongoMemoryServer.create();
   await mongoose.connect(mongo.getUri("kanban-test"));
@@ -28,7 +28,6 @@ after(async () => {
   await mongo.stop();
 });
 
-// Cliente HTTP mínimo que guarda la cookie de sesión, como haría un navegador.
 function cliente() {
   let cookie = "";
   async function peticion(metodo, ruta, cuerpo, { crudo } = {}) {

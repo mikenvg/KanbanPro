@@ -21,13 +21,11 @@ const usuarioSchema = new mongoose.Schema({
   password: { type: String, required: true },
 }, { timestamps: true });
 
-// Antes de guardar, cifra la contraseña con bcrypt (10 salts).
 usuarioSchema.pre("save", async function () {
   if (!this.isModified("password")) return;
   this.password = await bcrypt.hash(this.password, 10);
 });
 
-// Compara la contraseña con el hash.
 usuarioSchema.methods.comprobarPassword = function (password) {
   return bcrypt.compare(password, this.password);
 };
